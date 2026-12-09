@@ -31,7 +31,7 @@ from dcs_ru_common import (
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("DCS_Discord_Bot")
 
-CURRENT_BOT_VERSION = "2.2.17"
+CURRENT_BOT_VERSION = "2.2.18"
 GITHUB_REPO = "Chesster1981/DCS-Updater"
 URL_GITHUB_API = "https://api.github.com/repos/"
 BOT_SELF_UPDATE_FILES = ("DCS_RU_Discord_Bot.py", "dcs_ru_common.py")
@@ -63,7 +63,7 @@ Use `/dcs-panel-init` to create or restore the live panel at the bottom of this 
 
 **In the status box under each server**
 ℹ️ Status text (e.g. UP TO DATE, SRS DOWN, DCS DOWN)
-⚙️ Installed DCS version
+v Installed DCS version
 📻 Installed SRS version (from `scripts/DCS-SRS-AutoConnectGameGUI.lua` on the node)
 🖥️ Task / machine status (e.g. Ready, Action required, RD Active (n))
 👥 Connected DCS clients (admin/host slot excluded). Press **👥 Players** for names.
@@ -2273,7 +2273,9 @@ def has_dcs_management_permission():
     return app_commands.check(predicate)
 
 
-PANEL_BOX_LINE_WIDTH = 14
+# Wide enough for DCS builds like 2.9.33.31054.1 (15 chars). Discord 3-column
+# fields still wrap if a double-width emoji sits on the same line.
+PANEL_BOX_LINE_WIDTH = 16
 PANEL_STATUS_SHORT = {
     "DCS NOT STARTED": "NOT STARTED",
     "DCS STARTING": "STARTING",
@@ -2432,9 +2434,11 @@ def format_server_status_box(
     if players_n and players_n > 0:
         players_display = _ansi(ANSI_OK, players_display)
 
+    # ASCII markers (not emoji) on the long version line so Discord's narrow
+    # 3-column field keeps 2.9.33.31054.1 on one row. Discord cannot shrink fonts.
     rows = [
         f"ℹ️ {status_display}",
-        f"⚙️ {ver_display}",
+        f"v {ver_display}",
         f"📻 {srs_display}",
         f"🖥️ {task_display}",
         f"👥 {players_display}",
@@ -3439,7 +3443,7 @@ async def dcs_panel_wiki(interaction: discord.Interaction):
     )
     embed.add_field(
         name="Status box",
-        value="ℹ️ status · ⚙️ DCS version · 📻 SRS version · 🖥️ task · 👥 clients (👥 Players for names)",
+        value="ℹ️ status · v DCS version · 📻 SRS version · 🖥️ task · 👥 clients (👥 Players for names)",
         inline=False,
     )
     embed.set_footer(text=f"Bot v{CURRENT_BOT_VERSION}")
