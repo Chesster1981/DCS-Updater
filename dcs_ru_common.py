@@ -602,6 +602,33 @@ def version_tuple(version_str: Any) -> tuple:
     return tuple(parts) if parts else (0,)
 
 
+_UNKNOWN_DCS_VERSIONS = frozenset(
+    {"", "unknown", "fetching...", "—", "-", "bad token"}
+)
+
+
+def _pad_version_tuples(left: tuple, right: tuple) -> tuple[tuple, tuple]:
+    width = max(len(left), len(right))
+    return left + (0,) * (width - len(left)), right + (0,) * (width - len(right))
+
+
+def dcs_version_is_current(installed: Any, latest: Any) -> bool:
+    """
+    True when the installed DCS build is the scraped ED release or a newer revision.
+
+    ED's update page often reports 2.9.33.31054 while autoupdate.cfg after a full
+    update can read 2.9.33.31054.1. Exact string compare would false-flag UPDATE READY.
+    """
+    installed_tag = normalize_release_tag(installed)
+    latest_tag = normalize_release_tag(latest)
+    if installed_tag.lower() in _UNKNOWN_DCS_VERSIONS or latest_tag.lower() in _UNKNOWN_DCS_VERSIONS:
+        return False
+    if installed_tag == latest_tag:
+        return True
+    left, right = _pad_version_tuples(version_tuple(installed_tag), version_tuple(latest_tag))
+    return left >= right
+
+
 def github_release_has_node_asset(assets: Any) -> bool:
     """True when a GitHub release lists the Node.exe self-update asset."""
     for asset in assets or []:

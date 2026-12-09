@@ -55,6 +55,7 @@ from dcs_ru_common import (
     github_api_headers,
     github_release_has_node_asset,
     version_tuple,
+    dcs_version_is_current,
     NODE_SETTINGS_DEFAULTS,
     NODE_GITHUB_INTERVAL_CHOICES,
     NODE_LOCAL_ONLY_SETTING_KEYS,
@@ -63,7 +64,7 @@ from dcs_ru_common import (
     sanitize_node_settings,
 )
 
-CONTROL_PANEL_VERSION = "2.2.15"
+CONTROL_PANEL_VERSION = "2.2.16"
 GITHUB_REPO = "Chesster1981/DCS-Updater"
 URL_GITHUB_API = "https://api.github.com/repos/"
 TABLE_MAX_VISIBLE_ROWS = 10
@@ -1813,10 +1814,10 @@ class MainWindow(QMainWindow):
                     cv = STYLE_STATUS_WARN
                 elif cloud_clean in ["Fetching...", "Unknown"]:
                     cv = STYLE_STATUS_GREEN
-                elif inst_clean != cloud_clean:
-                    cv = STYLE_STATUS_RED  
-                else:
+                elif dcs_version_is_current(inst_clean, cloud_clean):
                     cv = STYLE_STATUS_GREEN
+                else:
+                    cv = STYLE_STATUS_RED
                     
                 lbl.setText(installed_ver)
                 lbl.setStyleSheet(f"color: {cv}; font-weight: bold; background: transparent;")
@@ -1843,10 +1844,10 @@ class MainWindow(QMainWindow):
                     cv = STYLE_STATUS_WARN
                 elif cloud_clean in ["Fetching...", "Unknown"]:
                     cv = STYLE_STATUS_GREEN
-                elif current_inst_text != cloud_clean:
-                    cv = STYLE_STATUS_RED  
-                else:
+                elif dcs_version_is_current(current_inst_text, cloud_clean):
                     cv = STYLE_STATUS_GREEN
+                else:
+                    cv = STYLE_STATUS_RED
                     
                 ver_lbl.setStyleSheet(f"color: {cv}; font-weight: bold; background: transparent;")
 

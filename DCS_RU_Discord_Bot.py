@@ -15,6 +15,7 @@ from datetime import datetime
 from dcs_ru_common import (
     DCS_UPDATE_URLS,
     VERSION_PATTERNS,
+    dcs_version_is_current,
     get_discord_bot_token,
     github_api_headers,
     github_release_has_node_asset,
@@ -30,7 +31,7 @@ from dcs_ru_common import (
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("DCS_Discord_Bot")
 
-CURRENT_BOT_VERSION = "2.2.15"
+CURRENT_BOT_VERSION = "2.2.16"
 GITHUB_REPO = "Chesster1981/DCS-Updater"
 URL_GITHUB_API = "https://api.github.com/repos/"
 BOT_SELF_UPDATE_FILES = ("DCS_RU_Discord_Bot.py", "dcs_ru_common.py")
@@ -2365,13 +2366,8 @@ def _ansi(color: str, text: str) -> str:
 
 
 def _versions_match(installed: str, latest: str) -> bool:
-    inst = str(installed or "").strip().lstrip("vV")
-    lat = str(latest or "").strip().lstrip("vV")
-    if not inst or inst in {"Unknown", "UNKNOWN", "—", "-", ""}:
-        return False
-    if not lat or lat in {"Unknown", "Fetching...", "—", "-", ""}:
-        return False
-    return inst == lat
+    """DCS/ED builds: installed may carry a revision suffix (.1) beyond the scraped release."""
+    return dcs_version_is_current(installed, latest)
 
 
 def format_server_status_box(
