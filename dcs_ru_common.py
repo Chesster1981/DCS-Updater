@@ -55,10 +55,12 @@ def srs_version_is_current(installed: Any, latest: Any) -> bool:
         return False
     return installed_tag == latest_tag
 
+# ED wraps the version in an <a> tag, so allow markup between the label and digits.
+# Prefer 3+ numeric segments so revisions like 2.9.33.31054.1 are kept.
 VERSION_PATTERNS = (
-    r"Latest stable version is\s*([\d\.]+)",
-    r"stable version[^0-9]*([\d]+\.[\d]+\.[\d]+\.[\d]+)",
-    r"(\d+\.\d+\.\d+\.\d+)",
+    r"Latest stable version is(?:\s|<[^>]+>)*(\d+(?:\.\d+){2,})",
+    r"stable version[^0-9]*(\d+(?:\.\d+){2,})",
+    r"changelog/release/(\d+(?:\.\d+){2,})",
 )
 
 DEFAULT_MASTER_CONFIG: dict[str, Any] = {
