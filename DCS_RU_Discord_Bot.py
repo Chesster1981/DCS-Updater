@@ -31,7 +31,7 @@ from dcs_ru_common import (
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("DCS_Discord_Bot")
 
-CURRENT_BOT_VERSION = "2.2.18"
+CURRENT_BOT_VERSION = "2.2.19"
 GITHUB_REPO = "Chesster1981/DCS-Updater"
 URL_GITHUB_API = "https://api.github.com/repos/"
 BOT_SELF_UPDATE_FILES = ("DCS_RU_Discord_Bot.py", "dcs_ru_common.py")
@@ -100,7 +100,7 @@ Flow: 5 min grace → automatic DCS restart via node (skipped while RustDesk is 
 **Other symbols**
 🛸 Panel title · ⏳ / 🎉 / ❌ Messages during the deploy queue (auto-delete after 10 s)
 
-This channel keeps the live panel (and this pinned guide). Queue, Players, and action lines are temporary. Crash/offline **server alert** posts stay until the server is back ONLINE, then they are removed."""
+This channel keeps the live panel (and this pinned guide). Queue, Players, and action lines are temporary. Crash/offline **server alert** posts stay until **that** server is back ONLINE, then they are removed — even if another server is still down."""
 # Set to a Discord username to DM only that person while testing.
 # None = page panel-channel members one at a time (online first).
 STATUS_ALERT_TEST_USERNAME = None
@@ -780,6 +780,31 @@ class DCSClusterBot(commands.Bot):
         text = str(content or "")
         return PANEL_CHANNEL_ALERT_MARKER in text or "🚨 **DCS Norway — server alert**" in text
 
+    def _unresolved_status_server_names(self):
+        names = set()
+        for snap in self._last_node_status.values():
+            name = snap.get("name")
+            if name and not self._is_status_alert_resolved(snap):
+                names.add(name)
+        return names
+
+    def _server_names_mentioned_in_alert(self, content):
+        text = str(content or "")
+        mentioned = []
+        for snap in self._last_node_status.values():
+            name = snap.get("name")
+            if name and f"**{name}**" in text:
+                mentioned.append(name)
+        return mentioned
+
+    def _panel_alert_still_open(self, content):
+        """True when this crash/offline post still belongs to a down server."""
+        mentioned = self._server_names_mentioned_in_alert(content)
+        unresolved = self._unresolved_status_server_names()
+        if mentioned:
+            return any(name in unresolved for name in mentioned)
+        return bool(unresolved)
+
     async def _maybe_purge_panel_chatter(self):
         """Drop leftover bot lines in #server-status so only panel + pinned guide remain."""
         now = time.monotonic()
@@ -1180,8 +1205,61 @@ class DCSClusterBot(commands.Bot):
             await self._notify_servers_back_online()
             await self._dismiss_panel_action_alerts()
 
+    async def _dismiss_resolved_panel_alerts(self, force_history=False):
+        """Delete crash/offline posts for servers that are back; keep the rest."""
+        kept = []
+        for message in list(self._panel_alert_messages):
+            if self._panel_alert_still_open(getattr(message, "content", "") or ""):
+                kept.append(message)
+                continue
+            try:
+                await message.delete()
+                logger.info(
+                    "Deleted recovered panel alert %s",
+                    getattr(message, "id", "?"),
+                )
+            except discord.NotFound:
+                pass
+            except Exception as e:
+                logger.warning(
+                    "Failed to delete recovered panel alert %s: %s",
+                    getattr(message, "id", "?"),
+                    e,
+                )
+                kept.append(message)
+        self._panel_alert_messages = kept
+
+        if not force_history and not self._panel_alerts_need_sweep:
+            return
+        self._panel_alerts_need_sweep = False
+        try:
+            channel = await self.get_panel_channel()
+        except Exception:
+            channel = None
+        if channel is None:
+            return
+        try:
+            async for message in channel.history(limit=80):
+                if message.author.id != self.user.id:
+                    continue
+                if not self._is_panel_action_alert(message.content or ""):
+                    continue
+                if self._panel_alert_still_open(message.content or ""):
+                    continue
+                try:
+                    await message.delete()
+                    logger.info(
+                        "Swept recovered panel alert %s",
+                        getattr(message, "id", "?"),
+                    )
+                    await asyncio.sleep(0.2)
+                except Exception:
+                    pass
+        except Exception as e:
+            logger.warning("Failed to sweep recovered panel alerts: %s", e)
+
     async def _dismiss_panel_action_alerts(self):
-        """Remove #server-status crash/offline alerts once the cause is fixed."""
+        """Remove all #server-status crash/offline alerts once every server recovered."""
         pending = list(self._panel_alert_messages)
         need_sweep = bool(pending) or self._panel_alerts_need_sweep
         self._panel_alert_messages = []
@@ -1370,6 +1448,7 @@ class DCSClusterBot(commands.Bot):
         now = time.monotonic()
         async with self._status_alert_lock:
             problems = []
+            recovered_names = []
             for snap in snapshots:
                 key = snap.get("key")
                 if not key:
@@ -1399,6 +1478,7 @@ class DCSClusterBot(commands.Bot):
                         f"{stamp} | {name} | {curr_status} | recovered={recovered_tag}"
                     )
                     self._pending_status_alerts.pop(key, None)
+                    recovered_names.append(name)
                     continue
 
                 if pending:
@@ -1451,6 +1531,8 @@ class DCSClusterBot(commands.Bot):
                     continue
 
                 if resolved:
+                    if prev and not self._is_status_alert_resolved(prev):
+                        recovered_names.append(name)
                     continue
                 text = self._describe_status_alert(prev, snap)
                 if not text:
@@ -1478,6 +1560,9 @@ class DCSClusterBot(commands.Bot):
         if recovered:
             await self._cancel_attention_round("all servers recovered")
             return
+        await self._dismiss_resolved_panel_alerts(
+            force_history=bool(recovered_names) or self._panel_alerts_need_sweep
+        )
         if not body:
             return
         await self._start_attention_round(body, guild)
